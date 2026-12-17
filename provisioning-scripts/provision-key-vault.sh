@@ -1,3 +1,7 @@
+#!/bin/bash
+
+. ./provisioning-scripts/runner-ip.sh
+
 RESOURCE_GROUP=$(jq -r '.parameters.resourceGroupName.value' $1)
 LOCATION=$(jq -r '.parameters.location.value' $1)
 KEY_VAULT_NAME=$(jq -r '.parameters.keyVaultName.value' $1)
@@ -25,7 +29,24 @@ if [ $returnCode -ne 0 ]; then
 fi
 
 KEY_VAULT_GENERATE_RANDOM_SECRETS=$(jq -r '.parameters.keyVaultGenerateRandomSecrets.value' $1) 
-if [ "${KEY_VAULT_GENERATE_RANDOM_SECRETS}" != "null" ] || [ "${KEY_VAULT_GENERATE_RANDOM_SECRETS}" = true ]; then
+if [ "${KEY_VAULT_GENERATE_RANDOM_SECRETS}" = true ]; then
+  # Removes the temporary firewall rule however provisioning ends. When provision.sh sources this script, the
+  # trap runs when provision.sh exits, so its later Key Vault writes still get through.
+  remove_key_vault_runner_access() {
+    if [ -n "${KEY_VAULT_RUNNER_IP:-}" ]; then
+      echo Removing network rule for this runner from the Key Vault firewall...
+      az keyvault network-rule remove \
+        --name $KEY_VAULT_NAME \
+        --resource-group $KEY_VAULT_RESOURCE_GROUP_NAME \
+        --ip-address "$KEY_VAULT_RUNNER_IP" \
+        --output none || true
+    fi
+    if [ -n "${SERVICES_VM_KEY_DIR:-}" ]; then
+      rm -rf "$SERVICES_VM_KEY_DIR"
+    fi
+  }
+  trap remove_key_vault_runner_access EXIT
+
   echo "Assigning Key Vault Secrets Officer role to current user..."
   PRINCIPAL_TYPE=$(az account show --query "user.type" -o tsv)
   az deployment group create \
@@ -35,11 +56,13 @@ if [ "${KEY_VAULT_GENERATE_RANDOM_SECRETS}" != "null" ] || [ "${KEY_VAULT_GENERA
       keyVaultName=$KEY_VAULT_NAME \
       principalType=$PRINCIPAL_TYPE
 
+  KEY_VAULT_RUNNER_IP=$(get_runner_ip)
   echo Adding temporary network rule to the Key Vault firewall...
   az keyvault network-rule add \
     --name $KEY_VAULT_NAME \
     --resource-group $KEY_VAULT_RESOURCE_GROUP_NAME \
-    --ip-address $(curl ipinfo.io/ip)
+    --ip-address "$KEY_VAULT_RUNNER_IP" \
+    --output none
 
   SECRETS=("database-admin-password" "app-password" "app-secret")
   for secret in "${SECRETS[@]}"; do
@@ -56,7 +79,7 @@ if [ "${KEY_VAULT_GENERATE_RANDOM_SECRETS}" != "null" ] || [ "${KEY_VAULT_GENERA
       az keyvault secret set \
         --vault-name $KEY_VAULT_NAME \
         --name $secret \
-        --value $(openssl rand -hex 16) \
+        --file <(openssl rand -hex 16 | tr -d '\n') \
         --output none
     else
       echo Secret $secret already exists in Key Vault!
@@ -81,32 +104,27 @@ if [ "${KEY_VAULT_GENERATE_RANDOM_SECRETS}" != "null" ] || [ "${KEY_VAULT_GENERA
     set -e
     if [ $returnCode -ne 0 ]; then
       echo Generating services VM SSH keypair...
-      ssh-keygen -t ed25519 -N "" -C "" -f /tmp/services-vm-key -q
+      SERVICES_VM_KEY_DIR=$(mktemp -d)
+      ssh-keygen -t ed25519 -N "" -C "" -f "$SERVICES_VM_KEY_DIR/services-vm-key" -q
       echo Setting secret $SERVICES_VM_PUBLIC_KEY_SECRET_NAME...
       az keyvault secret set \
         --vault-name $KEY_VAULT_NAME \
         --name $SERVICES_VM_PUBLIC_KEY_SECRET_NAME \
-        --value "$(cat /tmp/services-vm-key.pub)" \
+        --file <(printf '%s' "$(cat "$SERVICES_VM_KEY_DIR/services-vm-key.pub")") \
         --output none
       echo Setting secret $SERVICES_VM_PRIVATE_KEY_SECRET_NAME...
       az keyvault secret set \
         --vault-name $KEY_VAULT_NAME \
         --name $SERVICES_VM_PRIVATE_KEY_SECRET_NAME \
-        --value "$(cat /tmp/services-vm-key)" \
+        --file <(printf '%s' "$(cat "$SERVICES_VM_KEY_DIR/services-vm-key")") \
         --output none
-      rm -f /tmp/services-vm-key /tmp/services-vm-key.pub
+      rm -rf "$SERVICES_VM_KEY_DIR"
     else
       echo Secret $SERVICES_VM_PUBLIC_KEY_SECRET_NAME already exists in Key Vault!
     fi
   fi
 
   # TODO interactively prompt for other secrets
-
-  echo Removing network rule for this runner from the Key Vault firewall...
-  az keyvault network-rule remove \
-    --name $KEY_VAULT_NAME \
-    --resource-group $KEY_VAULT_RESOURCE_GROUP_NAME \
-    --ip-address $(curl ipinfo.io/ip)
 
   # TODO remove role assignment
 fi
