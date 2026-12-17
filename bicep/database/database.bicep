@@ -32,6 +32,12 @@ param virtualNetworkPrivateEndpointsSubnetName string
 param privateEndpointName string
 param privateDnsZoneForDatabaseId string
 
+// Public network access is configurable (default off) and TLS is required by default.
+@description('Public network access on the MySQL Flexible Server. Default Disabled; a private endpoint is provisioned.')
+param databasePublicNetworkAccess string = 'Disabled'
+@description('require_secure_transport server parameter. Default ON; set OFF per-env only until Shopware Doctrine TLS is wired.')
+param requireSecureTransport string = 'ON'
+
 // Optional metric alerts provisioning
 param provisionMetricAlerts bool
 param generalMetricAlertsActionGroupName string
@@ -64,7 +70,7 @@ resource databaseServer 'Microsoft.DBforMySQL/flexibleServers@2023-12-30' = {
       storageSizeGB: storageSizeGB
     }
     network: {
-      publicNetworkAccess: 'Enabled'
+      publicNetworkAccess: databasePublicNetworkAccess
       privateDnsZoneResourceId: privateDnsZoneForDatabaseId
     }
     backup: {
@@ -81,11 +87,10 @@ resource databaseServer 'Microsoft.DBforMySQL/flexibleServers@2023-12-30' = {
     }
   }
 
-  // TODO disabled for now until we can figure out how to enable SSL from Shopware's Doctrine
-  resource disableSecureTransport 'configurations' = {
+  resource requireSecureTransportConfig 'configurations' = {
     name: 'require_secure_transport'
     properties: {
-      value: 'OFF'
+      value: requireSecureTransport
       source: 'user-override'
     }
   }
