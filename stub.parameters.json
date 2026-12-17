@@ -140,6 +140,15 @@
     "databaseLongTermBackups": {
       "value": true
     },
+    // "Enabled" or "Disabled". The Container Apps use the private endpoint; disable public access once
+    // nothing connects through the public endpoint. Default value is "Enabled".
+    "databaseServerPublicNetworkAccess": {
+      "value": "Enabled"
+    },
+    // "ON" or "OFF". Set to "ON" once Shopware connects to the database over TLS. Default value is "OFF".
+    "databaseRequireSecureTransport": {
+      "value": "OFF"
+    },
     "containerAppsEnvironmentName": {
       "value": "my-container-apps-environment"
     },
