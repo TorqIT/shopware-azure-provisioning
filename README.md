@@ -70,6 +70,13 @@ The provisioning script will automatically configure the following backups:
 
 Note that all backups are stored using Local Redundancy (see https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy#locally-redundant-storage for more information).
 
+## Database network access and TLS
+
+The Container Apps reach the MySQL server through a private endpoint. Two parameters control how else it can be reached, and both default to the behaviour of earlier releases:
+
+- `databasePublicNetworkAccess` (`Enabled` by default): set it to `Disabled` once nothing connects through the public endpoint, such as firewall-rule access from outside the virtual network or external backup and sync jobs.
+- `databaseRequireSecureTransport` (`OFF` by default): set it to `ON` once Shopware connects over TLS (Shopware's `DATABASE_SSL_CA` environment variable, pointing at a CA bundle in the image that covers the Azure Database for MySQL server certificate). Deploy that first, or Shopware loses its database connection.
+
 ## Configuring CI/CD
 
 See https://github.com/TorqIT/shopware-github-actions-workflows for examples of GitHub Actions workflows that can be used to deploy to Container Apps.

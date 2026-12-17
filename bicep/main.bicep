@@ -224,6 +224,12 @@ param databaseBackupsStorageAccountSku string = 'Standard_LRS'
 param databaseBackupsStorageAccountKind string = 'StorageV2'
 param databaseBackupsStorageAccountContainerName string = 'database'
 param databasePrivateEndpointName string = '${databaseServerName}-private-endpoint'
+// Set to Disabled once nothing connects through the public endpoint; the Container Apps use the private endpoint
+@allowed(['Enabled', 'Disabled'])
+param databasePublicNetworkAccess string = 'Enabled'
+// Set to ON once Shopware connects over TLS (DATABASE_SSL_CA)
+@allowed(['ON', 'OFF'])
+param databaseRequireSecureTransport string = 'OFF'
 module database 'database/database.bicep' = if (!skipDatabase) {
   name: 'database'
   dependsOn: [virtualNetwork, backupVault, generalMetricAlertsActionGroup, criticalMetricAlertsActionGroup]
@@ -245,6 +251,8 @@ module database 'database/database.bicep' = if (!skipDatabase) {
     geoRedundantBackup: databaseGeoRedundantBackup
     privateDnsZoneForDatabaseId: privateDnsZones.outputs.zoneIdForDatabase
     privateEndpointName: databasePrivateEndpointName
+    publicNetworkAccess: databasePublicNetworkAccess
+    requireSecureTransport: databaseRequireSecureTransport
 
     // Optional long-term backups
     longTermBackups: databaseLongTermBackups
@@ -501,6 +509,5 @@ param servicePrincipalName string = ''
 param keyVaultGenerateRandomSecrets bool = false
 param provisionServicePrincipal bool = true
 // DEPRECATED parameters
-param databasePublicNetworkAccess bool = false
 param waitForKeyVaultManualIntervention bool = false
 param localIpAddress string = ''
