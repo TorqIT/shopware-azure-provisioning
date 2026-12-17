@@ -74,8 +74,8 @@ Note that all backups are stored using Local Redundancy (see https://learn.micro
 
 The Container Apps reach the MySQL server through a private endpoint. Two parameters control how else it can be reached, and both default to the behaviour of earlier releases:
 
-- `databasePublicNetworkAccess` (`Enabled` by default): set it to `Disabled` once nothing connects through the public endpoint, such as firewall-rule access from outside the virtual network or external backup and sync jobs.
-- `databaseRequireSecureTransport` (`OFF` by default): set it to `ON` once Shopware connects over TLS (Shopware's `DATABASE_SSL_CA` environment variable, pointing at a CA bundle in the image that covers the Azure Database for MySQL server certificate). Deploy that first, or Shopware loses its database connection.
+- `databaseServerPublicNetworkAccess` (`Enabled` by default): set it to `Disabled` once nothing connects through the public endpoint, such as firewall-rule access from outside the virtual network or external backup and sync jobs.
+- `databaseRequireSecureTransport` (`OFF` by default): set it to `ON` only once Shopware connects over TLS and that has been tested in a non-production environment. Shopware reads the CA bundle path from `DATABASE_SSL_CA`; the image must contain a bundle covering the Azure Database for MySQL server certificate. The template does not set that variable yet (see the commented-out entries in `bicep/container-apps/container-apps-env-variables.bicep`). Turning this on first cuts Shopware off from its database.
 
 ## Configuring CI/CD
 
